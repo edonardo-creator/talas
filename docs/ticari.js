@@ -7,10 +7,10 @@
 const TICARI = {
   webUrl: 'https://edonardo-creator.github.io/talas/',
   webAllFree: true,                       // web sürümünde premium özellikler açık, reklam yok
-  testAds: true,                          // yayından önce false yap ve gerçek reklam birimlerini gir
-  admob: {
-    android: { banner: 'ca-app-pub-6247665234607957/1453767529' },
-    ios: { banner: 'ca-app-pub-6247665234607957/9719445366' }
+  testAds: { android: true, ios: true },  // platform herkese açılıp AdMob onayı gelince false yap
+  admob: {                                // odul: ödüllü reklam birimi (yapım kılavuzu kilidi); boşsa kılavuz reklamsız açılır
+    android: { banner: 'ca-app-pub-6247665234607957/1453767529', odul: '' },
+    ios: { banner: 'ca-app-pub-6247665234607957/9719445366', odul: '' }
   },
   revenuecat: { android: 'goog_ATGAhLmgtBPiDVqHGBsmDwaloQz', ios: 'appl_OnObMBrCNqPAeXFAZhCvvSwaIad' },   // RevenueCat genel SDK anahtarları (goog_... / appl_...)
   entitlement: 'premium',
@@ -19,8 +19,10 @@ const TICARI = {
   termsUrl: 'https://edonardo-creator.github.io/talas/kosullar.html'
 };
 const TEST_BANNER = { android: 'ca-app-pub-3940256099942544/6300978111', ios: 'ca-app-pub-3940256099942544/2934735716' };
+const TEST_ODUL = { android: 'ca-app-pub-3940256099942544/5224354917', ios: 'ca-app-pub-3940256099942544/1712485313' };
 
 const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform()), PLATFORM = NATIVE ? CAP.getPlatform() : 'web';
+const testAds = () => !!TICARI.testAds[PLATFORM];
 const plug = n => NATIVE && CAP.Plugins ? CAP.Plugins[n] : null;
 
 /* ---------- premium durumu ---------- */
@@ -68,7 +70,7 @@ const Ads = {
     const A = plug('AdMob'); if (!A || PREMIUM) return;
     try {
       if (PLATFORM === 'ios' && A.requestTrackingAuthorization) { const s = await A.trackingAuthorizationStatus(); if (s.status === 'notDetermined') await A.requestTrackingAuthorization(); }
-      await A.initialize({ initializeForTesting: TICARI.testAds });
+      await A.initialize({ initializeForTesting: testAds() });
       const ci = await A.requestConsentInfo();
       if (ci.isConsentFormAvailable && ci.status === 'REQUIRED') await A.showConsentForm();
       this.on = true; this.place();
@@ -82,8 +84,8 @@ const Ads = {
     if (m === this.margin) return;
     try {
       if (this.margin !== null) await A.removeBanner();
-      const id = TICARI.testAds || !TICARI.admob[PLATFORM].banner ? TEST_BANNER[PLATFORM] : TICARI.admob[PLATFORM].banner;
-      await A.showBanner({ adId: id, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: m, isTesting: TICARI.testAds });
+      const id = testAds() || !TICARI.admob[PLATFORM].banner ? TEST_BANNER[PLATFORM] : TICARI.admob[PLATFORM].banner;
+      await A.showBanner({ adId: id, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: m, isTesting: testAds() });
       this.margin = m; document.body.classList.add('has-ad');
     } catch (e) { console.warn('AdMob banner', e); }
   },
@@ -92,8 +94,84 @@ const Ads = {
 const _pageMode = pageMode;
 pageMode = function(mode) { _pageMode(mode); setTimeout(() => Ads.place(), 60); };
 
+/* ---------- yapım kılavuzu kilidi (ödüllü reklam) ----------
+   Mağaza uygulamasında, Premium değilse: ilk kılavuz hediye, sonrakiler ürün başına bir kısa reklamla kalıcı açılır.
+   Reklam yüklenemez ya da gösterilemezse (çevrimdışı, reklam yok) kılavuz yine açılır; yalnız yarıda kapatılan reklam açmaz.
+   Daha önce başlanmış projeler (işaretli adımı olanlar) açık sayılır. Kayıt: SAVE.guide = { gift: ürün kimliği, open: { ürün kimliği: 1 } } */
+const Guide = {
+  busy: false, msg: '', loading: null,
+  get data() { const g = SAVE.guide = SAVE.guide || {}; g.open = g.open || {}; return g; },
+  locked() {
+    if (!NATIVE || PREMIUM || !CUR || !CUR.prod) return false;
+    const id = CUR.prod.id, g = this.data;
+    if (g.open[id]) return false;
+    if (CUR.prod.models.some((m, i) => (SAVE.steps[id + '.' + i] || []).some(Boolean))) { g.open[id] = 1; persist(); return false; }
+    return true;
+  },
+  hasGift() { return !this.data.gift; },
+  unlock(id) { this.data.open[id] = 1; persist(); },
+  // Reklam, kilit ekranı açılınca önceden yüklenir; sonuç: true (hazır) ya da false
+  load() {
+    return this.loading = this.loading || (async () => {
+      await BOOT;
+      const A = plug('AdMob'), adId = testAds() ? TEST_ODUL[PLATFORM] : TICARI.admob[PLATFORM].odul;
+      if (!A || !Ads.on || !adId) return false;
+      await A.prepareRewardVideoAd({ adId, isTesting: testAds() });
+      return true;
+    })().catch(e => { console.warn('AdMob ödüllü', e); return false; });
+  },
+  // 'izlendi' | 'yarim' | 'yok'. Eklenti, reklam yarıda kapatılınca sözü sonuçlandırmaz; kapanma olayı ayrıca dinlenir
+  async watch() {
+    const ready = await Promise.race([this.load(), new Promise(r => setTimeout(() => r(false), 12000))]);
+    this.loading = null;
+    if (!ready) return 'yok';
+    const A = plug('AdMob'), subs = [];
+    try {
+      return await new Promise(async done => {
+        subs.push(await A.addListener('onRewardedVideoAdDismissed', () => setTimeout(() => done('yarim'), 600)));
+        subs.push(await A.addListener('onRewardedVideoAdFailedToShow', () => done('yok')));
+        A.showRewardVideoAd().then(() => done('izlendi'), () => done('yok'));
+      });
+    } catch (e) { return 'yok'; }
+    finally { subs.forEach(s => s && s.remove && s.remove()); }
+  },
+  async open() {
+    if (this.busy || !this.locked()) return;
+    const id = CUR.prod.id;
+    if (this.hasGift()) { this.data.gift = id; this.unlock(id); this.msg = ''; refresh(); return; }
+    this.busy = true; this.msg = 'Reklam hazırlanıyor…'; refresh();
+    const res = await this.watch();
+    this.busy = false;
+    this.msg = res === 'yarim' ? 'Reklam tamamlanmadı, kılavuz kapalı kaldı. Hazır olduğunda yeniden deneyebilirsin.' : '';
+    if (res !== 'yarim') this.unlock(id);
+    if (CUR && CUR.prod) refresh();
+  },
+  html() {
+    const c = CUR.c, gift = this.hasGift(), warns = c.steps.filter(s => s.warn);
+    return `<div class="panel guide-lock"><p class="eyebrow">YAPIM KILAVUZU · ${c.steps.length} ADIM</p>
+      <h3>${gift ? 'İlk kılavuzun bizden' : 'Bu kılavuzu aç'}</h3>
+      <p>${gift ? 'Bir projenin adım adım kılavuzunu hemen, ücretsiz açabilirsin. Sonraki projelerin kılavuzları kısa bir reklamla ya da Premium ile açılır.' : 'Kısa bir reklam izleyince bu projenin adım adım kılavuzu kalıcı olarak açılır. Kesim listesi, malzeme ve planlar her projede ücretsizdir.'}</p>
+      <div class="guide-btns"><button class="btn primary" data-guide="1" ${this.busy ? 'disabled' : ''}>${gift ? 'Ücretsiz aç' : 'Reklam izle ve aç'}</button><button class="btn" data-premium="1" ${this.busy ? 'disabled' : ''}>Premium ile reklamsız</button></div>
+      <p class="guide-msg" role="status">${esc(this.msg)}</p></div>
+      <section class="sec"><header><h2>Kılavuzda neler var?</h2></header><div class="list">${c.steps.map((s, i) => `<div class="row"><div class="t">${i + 1}. ${esc(s.t)}</div></div>`).join('')}</div></section>
+      ${warns.length ? `<section class="sec"><header><h2>Güvenlik uyarıları</h2></header>${warns.map(s => `<div class="note warn"><b>Dikkat</b><span>${esc(s.warn)}</span></div>`).join('')}</section>` : ''}`;
+  }
+};
+const _tYapim = TABS.yapim;
+TABS.yapim = function() { return Guide.locked() ? Guide.html() : _tYapim(); };
+const _refresh = refresh;
+refresh = function() {
+  _refresh();
+  if (CUR.tab !== 'yapim' || !Guide.locked()) return;
+  if (!Guide.hasGift() && !Guide.busy) Guide.load();
+  const v = document.getElementById('viewer'), act = document.querySelector('#project-actions .btn.primary');
+  if (v) v.innerHTML = iso(CUR.c.parts, { gnum: CUR.c.gnum, aria: CUR.pr.name, studio: true }) + '<span class="viewer-label">SEÇTİĞİN ÖLÇÜLERLE · CANLI ÇİZİM</span>';
+  if (act) act.outerHTML = `<button class="btn primary" data-guide="1" ${Guide.busy ? 'disabled' : ''}>${Guide.hasGift() ? 'Ücretsiz aç →' : 'Reklam izle ve aç →'}</button>`;
+};
+document.addEventListener('click', e => { if (e.target.closest('[data-guide]')) Guide.open(); });
+
 /* ---------- premium ekranı ---------- */
-const PERKS = [['Reklamsız kullanım', 'Hiçbir sayfada reklam görmezsin.'], ['Artan parça takibi', 'Kesimden artanları Atölyem’de sakla, yeni projeler önce onlardan kesilsin.'], ['Parça başına maliyet', 'Her parçanın, fire dahil, sana kaça mal olduğunu gör.'], ['Yeni projelere destek', 'Her hafta eklenen yeni ürünlerin üretimine katkı.']];
+const PERKS = [['Bütün yapım kılavuzları açık', 'Her projenin adımlarını reklam izlemeden gör.'], ['Reklamsız kullanım', 'Hiçbir sayfada reklam görmezsin.'], ['Artan parça takibi', 'Kesimden artanları Atölyem’de sakla, yeni projeler önce onlardan kesilsin.'], ['Parça başına maliyet', 'Her parçanın, fire dahil, sana kaça mal olduğunu gör.'], ['Yeni projelere destek', 'Her hafta eklenen yeni ürünlerin üretimine katkı.']];
 function lockCard(title, text) {
   return `<div class="lock-card"><span class="lock-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span><div><strong>${esc(title)}</strong><p>${esc(text)}</p></div><button class="btn primary sm" data-premium="1">Premium’u incele</button></div>`;
 }
@@ -165,10 +243,10 @@ viewMine = function() {
   _viewMine();
   if (!NATIVE) return;
   const stats = document.querySelector('.mine-stats');
-  if (stats) stats.insertAdjacentHTML('afterend', PREMIUM ? '<div class="pw-badge">Premium açık ✓</div>' : `<button class="premium-cta" data-premium="1"><span><strong>Talaş Premium</strong><small>Reklamsız kullanım, artan parça takibi ve parça başına maliyet</small></span><span class="tile-arrow" aria-hidden="true">→</span></button>`);
+  if (stats) stats.insertAdjacentHTML('afterend', PREMIUM ? '<div class="pw-badge">Premium açık ✓</div>' : `<button class="premium-cta" data-premium="1"><span><strong>Talaş Premium</strong><small>Bütün kılavuzlar açık, reklamsız kullanım, artan parça takibi ve parça başına maliyet</small></span><span class="tile-arrow" aria-hidden="true">→</span></button>`);
 };
 
-Store.init().then(() => Ads.init());
+const BOOT = Store.init().then(() => Ads.init()).catch(() => {});
 document.addEventListener('submit', async e => {
   const f = e.target.closest('[data-code]'); if (!f) return;
   e.preventDefault();

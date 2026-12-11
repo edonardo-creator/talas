@@ -185,3 +185,8 @@ body.has-ad .wrap,body.has-ad.project-page .wrap{padding-bottom:170px}
 .scr-row+.scr-row{border-top:1px dashed var(--line)}
 .scr-row .s{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.45}
 .scr-ic{color:var(--accent-text);font-weight:800;font-size:18px;line-height:1.2}
+/* Yapım kılavuzu kilidi (ticari.js, yalnız mağaza uygulaması) */
+.guide-lock{display:grid;gap:10px;margin-bottom:14px;padding:18px;border-color:var(--accent-line);background:var(--accent-soft)}
+.guide-lock h3{font-size:20px;margin:0}.guide-lock p{margin:0;line-height:1.55}
+.guide-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}.guide-btns .btn{flex:1 1 170px;min-height:44px}
+.guide-msg{font-size:13px;color:var(--muted)}.guide-msg:empty{display:none}

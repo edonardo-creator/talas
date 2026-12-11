@@ -68,7 +68,9 @@ Talaş Atölye, ahşapla bir şey yapmak isteyen herkes için ölçüsü ayarlan
 
 Kesim listesini ebatlama servisine, alışveriş listesini hırdavatçıya tek dokunuşla gönder. Favorilerini ve yarım kalan projelerini Atölyem'de takip et.
 
-Talaş Premium ile reklamsız kullan, kesimden artan parçaları sakla ve yeni projelerin önce onlardan kesilsin, her parçanın sana kaça mal olduğunu gör.
+İlk yapım kılavuzu ücretsiz; diğerleri kısa bir reklam izleyerek ya da Premium ile açılır. Kesim listesi, malzeme ve planlar her projede ücretsizdir.
+
+Talaş Premium ile bütün kılavuzları aç, reklamsız kullan, kesimden artan parçaları sakla ve yeni projelerin önce onlardan kesilsin, her parçanın sana kaça mal olduğunu gör.
 
 Ürün fotoğrafları yapay zekâ ile üretilmiş ilham görselleridir; yapım için çizim ve ölçüler esas alınır.
 
