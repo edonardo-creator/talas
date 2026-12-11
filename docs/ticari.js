@@ -9,8 +9,8 @@ const TICARI = {
   webAllFree: true,                       // web sürümünde premium özellikler açık, reklam yok
   testAds: { android: true, ios: true },  // platform herkese açılıp AdMob onayı gelince false yap
   admob: {                                // odul: ödüllü reklam birimi (yapım kılavuzu kilidi); boşsa kılavuz reklamsız açılır
-    android: { banner: 'ca-app-pub-6247665234607957/1453767529', odul: '' },
-    ios: { banner: 'ca-app-pub-6247665234607957/9719445366', odul: '' }
+    android: { banner: 'ca-app-pub-6247665234607957/1453767529', odul: 'ca-app-pub-6247665234607957/4518690199' },
+    ios: { banner: 'ca-app-pub-6247665234607957/9719445366', odul: 'ca-app-pub-6247665234607957/5844601348' }
   },
   revenuecat: { android: 'goog_ATGAhLmgtBPiDVqHGBsmDwaloQz', ios: 'appl_OnObMBrCNqPAeXFAZhCvvSwaIad' },   // RevenueCat genel SDK anahtarları (goog_... / appl_...)
   entitlement: 'premium',
