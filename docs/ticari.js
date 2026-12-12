@@ -7,7 +7,7 @@
 const TICARI = {
   webUrl: 'https://edonardo-creator.github.io/talas/',
   webAllFree: true,                       // web sürümünde premium özellikler açık, reklam yok
-  testAds: { android: true, ios: true },  // platform herkese açılıp AdMob onayı gelince false yap
+  testAds: { android: true, ios: false }, // iOS: AdMob onaylı (2026-12-12), gerçek reklam. Android: Play herkese açılınca false
   admob: {                                // odul: ödüllü reklam birimi (yapım kılavuzu kilidi); boşsa kılavuz reklamsız açılır
     android: { banner: 'ca-app-pub-6247665234607957/1453767529', odul: 'ca-app-pub-6247665234607957/4518690199' },
     ios: { banner: 'ca-app-pub-6247665234607957/9719445366', odul: 'ca-app-pub-6247665234607957/5844601348' }
