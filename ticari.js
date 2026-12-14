@@ -64,17 +64,36 @@ const Store = {
 };
 
 /* ---------- reklam (yalnız mağaza uygulaması, premium değilse) ---------- */
+// AEA, Birleşik Krallık, İsviçre: saat dilimine göre ihtiyatlı tahmin (Avrupa'da olmayanlar ayıklanır; saat dilimi okunamazsa Avrupa sayılır)
+const formRegion = () => {
+  try {
+    const z = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!z) return true;
+    if (/^Europe\/(Istanbul|Moscow|Kaliningrad|Samara|Saratov|Volgograd|Astrakhan|Ulyanovsk|Kirov|Simferopol|Minsk)$/.test(z)) return false;
+    return /^(Europe|Arctic)\/|^(Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)|Asia\/(Nicosia|Famagusta)|Africa\/Ceuta|Indian\/(Reunion|Mayotte)|America\/(Cayenne|Guadeloupe|Martinique|Marigot))$|^(UTC|GMT|Etc\/)/.test(z);
+  } catch (e) { return true; }
+};
 const Ads = {
-  on: false, margin: null,
+  on: false, margin: null, privacy: false,
   async init() {
     const A = plug('AdMob'); if (!A || PREMIUM) return;
     try {
       if (PLATFORM === 'ios' && A.requestTrackingAuthorization) { const s = await A.trackingAuthorizationStatus(); if (s.status === 'notDetermined') await A.requestTrackingAuthorization(); }
       await A.initialize({ initializeForTesting: testAds() });
-      const ci = await A.requestConsentInfo();
-      if (ci.isConsentFormAvailable && ci.status === 'REQUIRED') await A.showConsentForm();
+      if (!await this.consent(A)) return;
       this.on = true; this.place();
     } catch (e) { console.warn('AdMob', e); }
+  },
+  // İzin (Google UMP): true ise reklam istenebilir. Sorgu hata verirse (mesaj yok, ağ) reklam yalnız izin formunun zorunlu
+  // olduğu Avrupa'da kapalı kalır; eskiden her hata reklamı herkeste kapatıyordu.
+  async consent(A) {
+    try {
+      let ci = await A.requestConsentInfo();
+      if (ci.isConsentFormAvailable && ci.status === 'REQUIRED') ci = await A.showConsentForm() || ci;
+      this.privacy = ci.privacyOptionsRequirementStatus === 'REQUIRED';
+      if (this.privacy && location.hash === '#rehber') viewGuide();
+      return ci.canRequestAds !== false;
+    } catch (e) { console.warn('AdMob izin', e); return !formRegion(); }
   },
   // Alt menünün ya da ürün sayfasındaki eylem çubuğunun hemen üstüne yerleşir; yapım adımlarında içeriği örtmez
   async place() {
@@ -245,6 +264,18 @@ viewMine = function() {
   const stats = document.querySelector('.mine-stats');
   if (stats) stats.insertAdjacentHTML('afterend', PREMIUM ? '<div class="pw-badge">Premium açık ✓</div>' : `<button class="premium-cta" data-premium="1"><span><strong>Talaş Premium</strong><small>Bütün kılavuzlar açık, reklamsız kullanım, artan parça takibi ve parça başına maliyet</small></span><span class="tile-arrow" aria-hidden="true">→</span></button>`);
 };
+
+/* Rehber > Hakkında ve gizlilik: izin formunu görenler tercihini buradan değiştirir ya da geri alır */
+const _viewGuideAds = viewGuide;
+viewGuide = function() {
+  _viewGuideAds();
+  const about = document.querySelector('#hakkinda .prose');
+  if (about && Ads.privacy && !PREMIUM) about.insertAdjacentHTML('beforeend', '<p><button class="btn" data-adprivacy="1">Reklam izinlerini yönet</button></p>');
+};
+document.addEventListener('click', async e => {
+  if (!e.target.closest('[data-adprivacy]')) return;
+  try { await plug('AdMob').showPrivacyOptionsForm(); } catch (err) { console.warn('AdMob izin', err); }
+});
 
 const BOOT = Store.init().then(() => Ads.init()).catch(() => {});
 document.addEventListener('submit', async e => {
